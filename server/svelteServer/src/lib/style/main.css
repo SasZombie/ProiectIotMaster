@@ -1,0 +1,23 @@
+:root {
+  --nuxt-green: #00dc82;
+  --nuxt-black: rgb(10, 10, 10);
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--nuxt-black);
+  color: var(--nuxt-green);
+}
+
+.page {
+  min-height: 100vh;
+  background: var(--nuxt-black);
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(2.5rem, 8vw, 6rem);
+  color: var(--nuxt-green);
+  text-align: center;
+}

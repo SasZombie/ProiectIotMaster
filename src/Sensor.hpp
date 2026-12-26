@@ -1,3 +1,5 @@
+#pragma once
+
 #include <DHT.h>
 #include <optional>
 #include <cmath>
@@ -16,16 +18,20 @@ public:
 
     void begin() noexcept
     {
+        if(init) [[unlikely]]
+        {
+            return;
+        }
         dht.begin();
         Serial.printf("DHT11 ready on pin %u\n", pin);
 
         init = true;
     }
-    std::optional<std::tuple<float, float, float>> getStats() noexcept
+    [[nodiscard]]std::optional<std::tuple<float, float, float>> getStats() noexcept
     {
         if(!init) [[unlikely]]
         {
-            Serial.print("Warning! Getting the stats of an unininitilised variable. Call begin first!");
+            Serial.print("Warning! Getting the stats of an unininitilised variable. Call begin() first!");
             return std::nullopt;
         }
         const float temperature = dht.readTemperature();
