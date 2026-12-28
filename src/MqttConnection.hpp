@@ -49,7 +49,7 @@ public:
         }
         message.trim();
 
-        Serial.printf("MQTT [%s]: %s\n", topic, message);
+        Serial.printf("MQTT [%s]: %s\n", topic, message.c_str());
 
         if (String(topic) == mqttSettings.topicCmd)
         {
@@ -68,7 +68,6 @@ public:
 
     void publish(const uint8_t* payload, size_t len) noexcept
     {
-
         mqttClient.publish(mqttSettings.topicState, payload, len, false);
     }
 

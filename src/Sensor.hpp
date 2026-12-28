@@ -43,7 +43,7 @@ public:
             return std::nullopt;
         }
         const float heatIndex = dht.computeHeatIndex(temperature, humidity, false);
-        
+
         return std::make_tuple(temperature, humidity, heatIndex);
     }
 };

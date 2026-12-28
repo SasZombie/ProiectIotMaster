@@ -11,7 +11,7 @@ static constexpr unsigned long READ_INTERVAL_MS = 2000;
 static constexpr unsigned long PUBLISH_INTERVAL_MS = 10000;
 
 static std::vector<Sensor> sensors{
-    Sensor{4}, Sensor{4}, Sensor{4}};
+    Sensor{4}};
 
 static MqttSettings settings;
 static MqttConnection mqttConnection{settings};
@@ -82,13 +82,17 @@ void loop()
       ByteWriter w{buffer, sizeof(buffer)};
 
       w.writeU8(1);
-      w.writeU8(temperature);
-      w.writeU8(humidity);
-      w.writeU8(heatIndex);
+      w.writeFloat(temperature);
+      w.writeFloat(humidity);
+      w.writeFloat(heatIndex);
       w.writeU8(2);
       w.writeStrU8(test1);
       w.writeStrU8(test2);
 
+      for(size_t i = 0; i < w.pos; ++i)
+      {
+        Serial.print((char)buffer[i]);
+      }
       mqttConnection.publish(buffer, w.pos);
       Serial.printf("Published to %s\n", "Any Message I want");
     }

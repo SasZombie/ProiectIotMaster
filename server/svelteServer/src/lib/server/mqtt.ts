@@ -1,6 +1,6 @@
 import mqtt from "mqtt";
 import { EventEmitter } from "node:events";
-import type { RecivedData, Status } from "../types";
+import type { Device, MqttRecivedData, RecivedData, Status } from "../types";
 
 export const mqttEvents = new EventEmitter();
 
@@ -22,8 +22,11 @@ export const startMqtt = () => {
   const parseStatusByte = (byte: number): Status =>
     BYTE_TO_STATUS[byte] ?? "UNKNOWN";
 
-  const parseRawBytes = (message: Uint8Array): RecivedData => {
-    if (message.length < 5) {
+  const parseRawBytes = (message: Buffer<ArrayBufferLike>): RecivedData => {
+    
+    //status + 2 * temp + 2 * hum + 2 * heat + nrMessages is the minimum payload
+    // 8 bytes
+    if (message.length < 1 + 2 + 2 + 2 + 1) {
       throw new RangeError(`Message format is invalid`);
     }
 
@@ -31,12 +34,23 @@ export const startMqtt = () => {
 
     const data: RecivedData = {
       status: parseStatusByte(message[ind++]),
-      temperatureC: message[ind++],
-      humidity: message[ind++],
-      heatIndex: message[ind++],
-      numberOfMessages: message[ind++],
+      temperatureC: 0,
+      humidity: 0,
+      heatIndex: 0,
+      numberOfMessages: 0,
       messages: [],
     };
+
+    data.temperatureC = message.readInt16BE(ind) / 100;
+    ind = ind + 2
+    
+    data.humidity = message.readInt16BE(ind) / 100;
+    ind = ind + 2
+    
+    data.heatIndex = message.readInt16BE(ind) / 100;
+    ind = ind + 2
+
+    data.numberOfMessages = message[ind++]
 
     for (let i = 0; i < data.numberOfMessages; i++) {
       const len = message[ind++] ?? 0;
@@ -70,19 +84,37 @@ export const startMqtt = () => {
   });
 
   client.on("message", (topic, message, packet) => {
+    const topicParts = topic.split("/")
+    const topicName = topicParts.at(topicParts.length - 1)
 
-    console.log('MQTT recv:', {
-		topic,
-		retain: packet.retain,
-		length: message.length,
-		hex: Buffer.from(message).toString('hex')
-	});
-    // const data = {
-    //   topic,
-    //   payload: parseRawBytes(message),
-    //   time: new Date().toISOString(),
-    // };
-    // mqttEvents.emit("message", data);
+    switch (topicName) {
+      case "status":
+        // console.log("MQTT recv:", {
+        //   topic,
+        //   retain: packet.retain,
+        //   length: message.length,
+        //   hex: Buffer.from(message).toString("hex"),
+        // });
+        console.log("Status message sent! Maybe I do smth with this?");
+        break;
+
+      case "state":
+
+        const data: Device = {
+          identifier: topicParts[0],
+          recivedData: {
+            topic: topic,
+            mqttData: parseRawBytes(message),
+            date: new Date(),
+          }
+        };
+        mqttEvents.emit("message", data);
+        break;
+
+      default:
+        console.log("Unhandled topic = ", topicName);
+        break;
+    }
   });
 
   client.on("error", (err) => {

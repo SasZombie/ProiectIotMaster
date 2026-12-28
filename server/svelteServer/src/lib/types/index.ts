@@ -1,35 +1,19 @@
-export interface Device
-{
-    id: number,
-    name: string
-    message: Message,
-    isActive: boolean,
-    status: Status
-}
-
-export interface RawDeviceData
-{
-    topic: string,
-    message: string,
-    date: Date
-}
-
-interface Message
-{
-    messageString: string
-}
-
 export type Status = 
 | "DEAD"
 | "WARNING"
 | "ACTIVE"
 | "UNKNOWN"
 
+export interface Device
+{
+    identifier: string
+    recivedData: MqttRecivedData
+}
 
 export interface MqttRecivedData
 {
     topic: string,
-    recivedData: RecivedData,
+    mqttData: RecivedData,
     date: Date
 }
 
