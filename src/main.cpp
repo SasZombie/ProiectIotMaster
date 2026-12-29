@@ -2,6 +2,7 @@
 #include "WifiConnection.hpp"
 #include "MqttConnection.hpp"
 #include "ByteWritter.hpp"
+#include "Model.hpp"
 
 #include <vector>
 
@@ -49,17 +50,19 @@ void loop()
     return;
   }
   lastReadMs = now;
-
+  
   for (auto &sensor : sensors)
   {
     const auto &val = sensor.getStats();
-
+    
     if (!val.has_value())
     {
       return;
     }
     const auto &[temperature, humidity, heatIndex] = val.value();
-
+    evaluate_sample(temperature, humidity);
+    return;
+    
     Serial.printf("Humidity: %.1f%% | Temp: %.1f C | Heat Index: %.1f C\n",
                   humidity, temperature, heatIndex);
     if (!ensureConnected(READ_INTERVAL_MS))
@@ -89,7 +92,7 @@ void loop()
       w.writeStrU8(test1);
       w.writeStrU8(test2);
 
-      for(size_t i = 0; i < w.pos; ++i)
+      for (size_t i = 0; i < w.pos; ++i)
       {
         Serial.print((char)buffer[i]);
       }
