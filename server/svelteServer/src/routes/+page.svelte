@@ -11,18 +11,32 @@
     return d > 1e12 ? d / 1000 : d;
   };
 
+  type Theme = "dark" | "light";
+  let theme = $state<Theme>("dark");
+
+  const applyTheme = (next: Theme) => {
+    theme = next;
+    document.documentElement.dataset.theme = next;
+
+    localStorage.setItem("theme", next);
+  };
+
+  const toggleTheme = () => {
+    applyTheme(theme === "dark" ? "light" : "dark");
+  };
+
   //If this should store 1k+ elements, this should
   //Probablly be transfored in a ring buffer
   //Rather than this simple implementation
-  class HistroyBuffer {
-    private items = $state<number[]>([]);
+  class HistroyBuffer<T> {
+    private items = $state<T[]>([]);
     private max: number;
 
     constructor(newMax: number = 50) {
       this.max = newMax;
     }
 
-    push(value: number): void {
+    push(value: T): void {
       const next =
         this.items.length >= this.max
           ? [...this.items.slice(-(this.max - 1)), value]
@@ -30,29 +44,34 @@
       this.items = next;
     }
 
-    get all(): number[] {
+    get all(): T[] {
       return this.items;
     }
 
-    get latest(): number | undefined {
+    get latest(): T | undefined {
       return this.items.at(-1);
     }
   }
 
   interface Card {
     cardOpen: boolean;
-    status: Status,
+    status: Status;
     identifier: string;
-    unixSeccondsHistory: HistroyBuffer;
-    pastTemp: HistroyBuffer;
-    pastHumidity: HistroyBuffer;
-    pastHeatIndex: HistroyBuffer;
+    unixSeccondsHistory: HistroyBuffer<number>;
+    pastTemp: HistroyBuffer<number>;
+    pastHumidity: HistroyBuffer<number>;
+    pastHeatIndex: HistroyBuffer<number>;
+    pastMessages: HistroyBuffer<string>;
   }
 
   let cards = $state(new SvelteMap<string, Card>());
 
   onMount(() => {
     const es = new EventSource("/api/stream");
+    const saved = localStorage.getItem("theme");
+    if (saved === "light" || saved === "dark") {
+      applyTheme(saved);
+    }
 
     es.onmessage = (event) => {
       const dev: Device = JSON.parse(event.data);
@@ -62,21 +81,26 @@
       if (!currentCard) {
         currentCard = {
           cardOpen: false,
-          status: 'UNKNOWN',
+          status: "UNKNOWN",
           identifier: dev.identifier,
           unixSeccondsHistory: new HistroyBuffer(50),
           pastTemp: new HistroyBuffer(50),
           pastHumidity: new HistroyBuffer(50),
           pastHeatIndex: new HistroyBuffer(50),
+          pastMessages: new HistroyBuffer(50),
         };
         cards.set(dev.identifier, currentCard);
       }
 
-      currentCard.status = dev.recivedData.mqttData.status
+      currentCard.status = dev.recivedData.mqttData.status;
       currentCard.unixSeccondsHistory.push(toUnixSeconds(dev.recivedData.date));
       currentCard.pastHeatIndex.push(dev.recivedData.mqttData.heatIndex);
       currentCard.pastHumidity.push(dev.recivedData.mqttData.humidity);
       currentCard.pastTemp.push(dev.recivedData.mqttData.temperatureC);
+      for(const recivedMsg of dev.recivedData.mqttData.messages)
+      {
+        currentCard.pastMessages.push(recivedMsg.message)
+      }
     };
 
     es.onerror = (err) => {
@@ -104,7 +128,9 @@
 
   let counter = 1;
   const duplicate = () => {
-    cards.forEach((c) => cards.set(c.identifier + counter, c));
+    cards.forEach((c) => {
+      cards.set(c.identifier + counter, c);
+    });
     counter = counter + 1;
   };
 </script>
@@ -119,6 +145,10 @@
   >
     Clone elemnts
   </button>
+  <button type="button" class="theme-toggle" onclick={toggleTheme}>
+    {theme === "dark" ? "Light theme" : "Dark theme"}
+  </button>
+
   <ul class="device-list">
     {#each cards as [id, card] (id)}
       <li class="device-item">
@@ -136,7 +166,8 @@
 
         {#if card.cardOpen}
           {const ts = $derived(card.unixSeccondsHistory.all)}
-          <div class="plots">
+          {const msgLen = $derived(card.pastMessages.all.length)}
+          <!-- <div class="plots">
             <Plot
               label="Temperature"
               unit="°C"
@@ -158,6 +189,52 @@
               timestamps={ts}
               values={card.pastHeatIndex.all}
             />
+          </div> -->
+          <div class="card-body">
+            <div class="plots">
+              <Plot
+                label="Temperature"
+                unit="°C"
+                stroke="#e11d48"
+                timestamps={ts}
+                values={card.pastTemp.all}
+              />
+              <Plot
+                label="Humidity"
+                unit="%"
+                stroke="#0284c7"
+                timestamps={ts}
+                values={card.pastHumidity.all}
+              />
+              <Plot
+                label="Heat Index"
+                unit="°C"
+                stroke="#d97706"
+                timestamps={ts}
+                values={card.pastHeatIndex.all}
+              />
+            </div>
+
+            <aside class="message-feed" aria-label="Incoming MQTT messages">
+              <div class="message-feed__header">
+                <span>Messages</span>
+                <span class="message-feed__count">{msgLen}</span>
+              </div>
+
+              {#if msgLen === 0}
+                <p class="message-feed__empty">Waiting for payloads...</p>
+              {:else}
+                <ul class="message-feed__list">
+                  {#each card.pastMessages.all as msg}
+                    <li class="message-item">
+                      <div class="message-item__meta">
+                      </div>
+                      <pre class="message-item__raw">{msg}</pre>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </aside>
           </div>
         {/if}
       </li>

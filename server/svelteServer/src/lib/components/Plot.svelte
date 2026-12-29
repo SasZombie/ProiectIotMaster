@@ -4,6 +4,15 @@
   import uPlot from "uplot";
   import "uplot/dist/uPlot.min.css";
 
+  const readThemeColors = () => {
+    const styles = getComputedStyle(document.documentElement);
+    return {
+      axis: styles.getPropertyValue("--axis-stroke").trim(),
+      grid:
+        styles.getPropertyValue("--grid-stroke").trim()
+    };
+  };
+
   type Props = {
     label: string;
     unit: string;
@@ -29,6 +38,8 @@
     if (!container) return;
 
     const width = Math.max(220, container.clientWidth || 320);
+    const {axis, grid} = readThemeColors()
+
     const opts: uPlot.Options = {
       width,
       height,
@@ -37,11 +48,11 @@
       },
       axes: [
         { show: false },
-        { size: 46 },
         {
-          stroke: "#e5e7eb", 
+          size: 46,
+          stroke: axis,
           grid: {
-            stroke: "rgba(255, 255, 255, 0.14)", 
+            stroke: grid,
             width: 1,
           },
         },
@@ -56,6 +67,7 @@
         },
       ],
     };
+
 
     const data: uPlot.AlignedData = [timestamps, values];
     chart = new uPlot(opts, data, container);
