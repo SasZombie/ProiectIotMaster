@@ -7,6 +7,16 @@ export const mqttEvents = new EventEmitter();
 let started = false;
 
 export const startMqtt = () => {
+
+  const DeadDevice: RecivedData = 
+  {
+    status: "DEAD",
+    temperatureC: 0,
+    heatIndex: 0,
+    humidity: 0,
+    numberOfMessages: 0,
+    messages: []
+  }
   const RawStatus = {
     Ok: 0,
     Warning: 1,
@@ -90,19 +100,32 @@ export const startMqtt = () => {
     switch (topicName) {
       case "status":
         console.log("Status message sent! Maybe I do smth with this?");
+
+        if(message.toString() === "offline")
+        {
+           const data: Device = {
+            identifier: topicParts[0],
+            recivedData: {
+              topic: topic,
+              mqttData: DeadDevice,
+              date: new Date(),
+            }
+          };
+          mqttEvents.emit("message", data);
+        }
         break;
-
-      case "state":
-
-        const data: Device = {
-          identifier: topicParts[0],
-          recivedData: {
-            topic: topic,
-            mqttData: parseRawBytes(message),
-            date: new Date(),
-          }
-        };
-        mqttEvents.emit("message", data);
+        
+        case "state":
+          
+          const data: Device = {
+            identifier: topicParts[0],
+            recivedData: {
+              topic: topic,
+              mqttData: parseRawBytes(message),
+              date: new Date(),
+            }
+          };
+          mqttEvents.emit("message", data);
         break;
 
       default:
