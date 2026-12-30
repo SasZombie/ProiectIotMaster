@@ -1,7 +1,7 @@
 export type Status = 
-| "DEAD"
+| "OK"
 | "WARNING"
-| "ACTIVE"
+| "DEAD"
 | "UNKNOWN"
 
 export interface Device

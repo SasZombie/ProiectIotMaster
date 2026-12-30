@@ -1,10 +1,17 @@
+#include <vector>
+
 #include "Sensor.hpp"
 #include "WifiConnection.hpp"
 #include "MqttConnection.hpp"
 #include "ByteWritter.hpp"
 #include "Model.hpp"
 
-#include <vector>
+enum struct ReadStatus : uint8_t
+{
+  OK,
+  WARNING,
+  FAIL
+};
 
 static unsigned long lastReadMs = 0;
 static constexpr unsigned long MQTT_RETRY_MS = 5000;
@@ -14,8 +21,9 @@ static constexpr unsigned long PUBLISH_INTERVAL_MS = 10000;
 static std::vector<Sensor> sensors{
     Sensor{4}};
 
+static bool trueReadings = true;
 static MqttSettings settings;
-static MqttConnection mqttConnection{settings};
+static MqttConnection mqttConnection{settings, trueReadings};
 
 void setup()
 {
@@ -38,10 +46,6 @@ void setup()
   }
 }
 
-static unsigned long lastMqttRetry = 0;
-static unsigned long lastPublish = 0;
-static unsigned long uptimeSec = 0;
-
 void loop()
 {
   unsigned long now = millis();
@@ -50,19 +54,34 @@ void loop()
     return;
   }
   lastReadMs = now;
-  
+
   for (auto &sensor : sensors)
   {
     const auto &val = sensor.getStats();
-    
+
     if (!val.has_value())
     {
       return;
     }
-    const auto &[temperature, humidity, heatIndex] = val.value();
-    evaluate_sample(temperature, humidity);
-    return;
-    
+
+    float temperature, humidity, heatIndex;
+    if (trueReadings)
+    {
+      std::tie(temperature, humidity, heatIndex) = val.value();
+    }
+    else
+    {
+      temperature = -18.f;
+      humidity = 82.f;
+      heatIndex = 0.f;
+    }
+
+    const auto &sampleEvaluated = evaluate_sample(temperature, humidity);
+
+    //  Serial.printf("T=%.2f H=%.2f dT=%.2f std=%.2f score=%.4f streak=%d STATUS:%s\n",
+    //             temp, humidity, dtemp, rstd, score, anomaly_streak,
+    //             alert ? "DEFROST_OR_ANOMALY" : "OK");
+
     Serial.printf("Humidity: %.1f%% | Temp: %.1f C | Heat Index: %.1f C\n",
                   humidity, temperature, heatIndex);
     if (!ensureConnected(READ_INTERVAL_MS))
@@ -74,23 +93,26 @@ void loop()
     {
       mqttConnection.loop();
 
-      // If for some Rizz-on this is false, this fails hard!!
-      static_assert(sizeof(char) == sizeof(uint8_t));
-
-      const char *test1 = "Message test";
-      const char *test2 = "Message test 2";
-
-      // TODO: ATM there is no status update
       uint8_t buffer[128];
       ByteWriter w{buffer, sizeof(buffer)};
 
-      w.writeU8(1);
-      w.writeFloat(temperature);
-      w.writeFloat(humidity);
-      w.writeFloat(heatIndex);
-      w.writeU8(2);
-      w.writeStrU8(test1);
-      w.writeStrU8(test2);
+      if (sampleEvaluated.has_value())
+      {
+        w.writeU8(static_cast<uint8_t>(ReadStatus::WARNING));
+        w.writeFloat(temperature);
+        w.writeFloat(humidity);
+        w.writeFloat(heatIndex);
+        w.writeU8(1);
+        w.writeStrU8(sampleEvaluated.value());
+      }
+      else
+      {
+        w.writeU8(static_cast<uint8_t>(ReadStatus::OK));
+        w.writeFloat(temperature);
+        w.writeFloat(humidity);
+        w.writeFloat(heatIndex);
+        w.writeU8(0);
+      }
 
       for (size_t i = 0; i < w.pos; ++i)
       {

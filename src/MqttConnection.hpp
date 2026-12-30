@@ -5,6 +5,9 @@
 #include <PubSubClient.h>
 #include <cstring>
 
+// If for some Rizz-on this is false, this fails hard!!
+static_assert(sizeof(char) == sizeof(uint8_t));
+
 struct MqttSettings
 {
     uint16_t port = 1883;
@@ -28,10 +31,11 @@ private:
     unsigned long lastPublish = 0;
     unsigned long uptimeSec = 0;
     bool connected = false;
+    bool& toggle;
 
 public:
-    MqttConnection(const MqttSettings &setings) noexcept
-        : mqttSettings(setings), mqttClient(wifiClient)
+    MqttConnection(const MqttSettings &setings, bool& gloabToggle) noexcept
+        : mqttSettings(setings), mqttClient(wifiClient), toggle(gloabToggle)
     {
         mqttClient.setServer(mqttSettings.broker, mqttSettings.port);
         mqttClient.setCallback([this](char *topic, uint8_t *payload, unsigned int length)
@@ -39,7 +43,7 @@ public:
         mqttClient.setKeepAlive(30);
     }
 
-    void onMessage(char *topic, byte *payload, unsigned int length) noexcept
+    void onMessage(char *topic, uint8_t *payload, unsigned int length) noexcept
     {
         String message;
         message.reserve(length);
@@ -53,9 +57,12 @@ public:
 
         if (String(topic) == mqttSettings.topicCmd)
         {
-            if (message.equalsIgnoreCase("ping"))
+            if (message == "1")
             {
-                mqttClient.publish(mqttSettings.topicState, "pong", false);
+                toggle = true;
+            }else
+            {
+                toggle = false;
             }
         }
     }

@@ -1,27 +1,27 @@
 #include <Arduino.h>
+#include <optional>
 #include "freezer_model.h"
 
-static const int ROLL_WIN = 11;        // Matches causal_rolling_std(..., window=11)
-static const int STUCK_LIMIT = 15;     // Consecutive identical readings -> hardware fault
+constexpr int ROLL_WIN = 11;         
 
-static float temp_hist[ROLL_WIN];
-static int hist_count = 0;
-static int hist_idx = 0;
+float temp_hist[ROLL_WIN];
+int hist_count = 0;
+int hist_idx = 0;
 
-static bool has_prev_temp = false;
-static float prev_temp = 0.0f;
-static float prev_hum = 0.0f;
-static int stuck_count = 0;
-static int anomaly_streak = 0;
+bool has_prev_temp = false;
+float prev_temp = 0.0f;
+float prev_hum = 0.0f;
+int stuck_count = 0;
+int anomaly_streak = 0;
 
-static float expected_path_length(float n) {
+static float expected_path_length(float n) noexcept {
   if (n <= 1.0f) return 0.0f;
   if (n == 2.0f) return 1.0f;
-  const float euler_gamma = 0.5772156649f;
+  constexpr float euler_gamma = 0.5772156649f;
   return 2.0f * (logf(n - 1.0f) + euler_gamma) - (2.0f * (n - 1.0f) / n);
 }
 
-static float score_isolation_forest(const float x[IF_N_FEATURES]) {
+static float score_isolation_forest(const float x[IF_N_FEATURES]) noexcept {
   double sum_depth = 0.0;
   for (int t = 0; t < IF_N_TREES; ++t) {
     const IFTree& tree = IF_TREES[t];
@@ -45,7 +45,7 @@ static float score_isolation_forest(const float x[IF_N_FEATURES]) {
   return (float)(-decision_fn);
 }
 
-static float push_and_std(float temp) {
+static float push_and_std(float temp) noexcept{
   temp_hist[hist_idx] = temp;
   hist_idx = (hist_idx + 1) % ROLL_WIN;
   if (hist_count < ROLL_WIN) hist_count++;
@@ -62,7 +62,7 @@ static float push_and_std(float temp) {
   return sqrtf(var / (float)hist_count);
 }
 
-void evaluate_sample(float temp, float humidity) {
+[[nodiscard]]std::optional<const char*> evaluate_sample(float temp, float humidity) noexcept {
 
   float dtemp = has_prev_temp ? (temp - prev_temp) : 0.0f;
   prev_temp = temp;
@@ -77,7 +77,9 @@ void evaluate_sample(float temp, float humidity) {
   anomaly_streak = raw_anom ? (anomaly_streak + 1) : 0;
   bool alert = (anomaly_streak >= IF_STREAK_LEN);
 
-  Serial.printf("T=%.2f H=%.2f dT=%.2f std=%.2f score=%.4f streak=%d STATUS:%s\n",
-                temp, humidity, dtemp, rstd, score, anomaly_streak,
-                alert ? "DEFROST_OR_ANOMALY" : "OK");
+  if(alert)
+  {
+    return {"Warning! Temperature too high or too low"};
+  }
+  return std::nullopt;
 }

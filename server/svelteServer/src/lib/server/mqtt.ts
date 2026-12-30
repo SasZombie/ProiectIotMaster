@@ -8,15 +8,15 @@ let started = false;
 
 export const startMqtt = () => {
   const RawStatus = {
-    Active: 0,
-    Dead: 1,
-    Warning: 2,
+    Ok: 0,
+    Warning: 1,
+    Fail: 2,
   } as const;
 
   const BYTE_TO_STATUS: Record<number, Status> = {
-    [RawStatus.Active]: "ACTIVE",
-    [RawStatus.Dead]: "DEAD",
+    [RawStatus.Ok]: "OK",
     [RawStatus.Warning]: "WARNING",
+    [RawStatus.Fail]: "DEAD",
   };
 
   const parseStatusByte = (byte: number): Status =>
@@ -89,12 +89,6 @@ export const startMqtt = () => {
 
     switch (topicName) {
       case "status":
-        // console.log("MQTT recv:", {
-        //   topic,
-        //   retain: packet.retain,
-        //   length: message.length,
-        //   hex: Buffer.from(message).toString("hex"),
-        // });
         console.log("Status message sent! Maybe I do smth with this?");
         break;
 

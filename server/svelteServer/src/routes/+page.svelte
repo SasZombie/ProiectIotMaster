@@ -53,18 +53,22 @@
     }
   }
 
-  interface Card {
-    cardOpen: boolean;
-    status: Status;
+  class CardState {
+    cardOpen = $state(false);
+    status = $state<Status>("UNKNOWN");
     identifier: string;
-    unixSeccondsHistory: HistroyBuffer<number>;
-    pastTemp: HistroyBuffer<number>;
-    pastHumidity: HistroyBuffer<number>;
-    pastHeatIndex: HistroyBuffer<number>;
-    pastMessages: HistroyBuffer<string>;
+    unixSeccondsHistory = new HistroyBuffer<number>(50);
+    pastTemp = new HistroyBuffer<number>(50);
+    pastHumidity = new HistroyBuffer<number>(50);
+    pastHeatIndex = new HistroyBuffer<number>(50);
+    pastMessages = new HistroyBuffer<string>(50);
+
+    constructor(identifier: string) {
+      this.identifier = identifier;
+    }
   }
 
-  let cards = $state(new SvelteMap<string, Card>());
+  const cards = new SvelteMap<string, CardState>();
 
   onMount(() => {
     const es = new EventSource("/api/stream");
@@ -79,27 +83,18 @@
       let currentCard = cards.get(dev.identifier);
 
       if (!currentCard) {
-        currentCard = {
-          cardOpen: false,
-          status: "UNKNOWN",
-          identifier: dev.identifier,
-          unixSeccondsHistory: new HistroyBuffer(50),
-          pastTemp: new HistroyBuffer(50),
-          pastHumidity: new HistroyBuffer(50),
-          pastHeatIndex: new HistroyBuffer(50),
-          pastMessages: new HistroyBuffer(50),
-        };
+        currentCard = new CardState(dev.identifier);
         cards.set(dev.identifier, currentCard);
       }
 
       currentCard.status = dev.recivedData.mqttData.status;
+      console.log(currentCard.status);
       currentCard.unixSeccondsHistory.push(toUnixSeconds(dev.recivedData.date));
       currentCard.pastHeatIndex.push(dev.recivedData.mqttData.heatIndex);
       currentCard.pastHumidity.push(dev.recivedData.mqttData.humidity);
       currentCard.pastTemp.push(dev.recivedData.mqttData.temperatureC);
-      for(const recivedMsg of dev.recivedData.mqttData.messages)
-      {
-        currentCard.pastMessages.push(recivedMsg.message)
+      for (const recivedMsg of dev.recivedData.mqttData.messages) {
+        currentCard.pastMessages.push(recivedMsg.message);
       }
     };
 
@@ -119,11 +114,8 @@
       );
       return;
     }
-    console.log("Toggling");
-    cards.set(id, {
-      ...currentCard,
-      cardOpen: !currentCard.cardOpen,
-    });
+
+    currentCard.cardOpen = !currentCard.cardOpen;
   };
 
   let counter = 1;
@@ -132,6 +124,37 @@
       cards.set(c.identifier + counter, c);
     });
     counter = counter + 1;
+  };
+
+  let realData = true;
+
+  type SendCommandResult =
+    | { ok: true; topic: string }
+    | { ok: false; error: string };
+
+  const sendEspCommand = async (
+    identifier: string,
+  ): Promise<SendCommandResult> => {
+    realData = !realData;
+    const payload = realData ? "0" : "1";
+
+    const res = await fetch("/api/command", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ identifier, payload }),
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok) {
+      return {
+        ok: false,
+        error:
+          typeof data.error === "string" ? data.error : `HTTP ${res.status}`,
+      };
+    }
+
+    return { ok: true, topic: data.topic };
   };
 </script>
 
@@ -144,6 +167,14 @@
     }}
   >
     Clone elemnts
+  </button>
+
+  <button
+    onclick={() => {
+      sendEspCommand("esp32c6");
+    }}
+  >
+    Toggle Data Type
   </button>
   <button type="button" class="theme-toggle" onclick={toggleTheme}>
     {theme === "dark" ? "Light theme" : "Dark theme"}
@@ -167,29 +198,6 @@
         {#if card.cardOpen}
           {const ts = $derived(card.unixSeccondsHistory.all)}
           {const msgLen = $derived(card.pastMessages.all.length)}
-          <!-- <div class="plots">
-            <Plot
-              label="Temperature"
-              unit="°C"
-              stroke="#e11d48"
-              timestamps={ts}
-              values={card.pastTemp.all}
-            />
-            <Plot
-              label="Humidity"
-              unit="%"
-              stroke="#0284c7"
-              timestamps={ts}
-              values={card.pastHumidity.all}
-            />
-            <Plot
-              label="Heat Index"
-              unit="°C"
-              stroke="#d97706"
-              timestamps={ts}
-              values={card.pastHeatIndex.all}
-            />
-          </div> -->
           <div class="card-body">
             <div class="plots">
               <Plot
@@ -227,8 +235,7 @@
                 <ul class="message-feed__list">
                   {#each card.pastMessages.all as msg}
                     <li class="message-item">
-                      <div class="message-item__meta">
-                      </div>
+                      <div class="message-item__meta"></div>
                       <pre class="message-item__raw">{msg}</pre>
                     </li>
                   {/each}
