@@ -2,7 +2,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 
-bool ensureConnected(unsigned long timeoutMs) noexcept
+bool wifiEnsureConnected(unsigned long timeoutMs) noexcept
 {
     if (WiFi.status() == WL_CONNECTED)
     {

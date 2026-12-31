@@ -79,7 +79,7 @@ static float push_and_std(float temp) noexcept{
 
   if(alert)
   {
-    return {"Warning! Temperature too high or too low"};
+    return {"Temperature"};
   }
   return std::nullopt;
 }

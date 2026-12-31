@@ -126,7 +126,7 @@
     counter = counter + 1;
   };
 
-  let realData = true;
+  let realData = false;
 
   type SendCommandResult =
     | { ok: true; topic: string }
@@ -236,7 +236,7 @@
                   {#each card.pastMessages.all as msg}
                     <li class="message-item">
                       <div class="message-item__meta"></div>
-                      <pre class="message-item__raw">{msg}</pre>
+                      <pre class="message-item__raw">{new Date()} {msg}</pre>
                     </li>
                   {/each}
                 </ul>

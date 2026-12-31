@@ -12,7 +12,7 @@ private:
     DHT dht;
 
 public:
-    Sensor(uint8_t connectedPin) noexcept
+    explicit Sensor(uint8_t connectedPin) noexcept
         : pin(connectedPin), dht(pin, DHT11)
     {}
 
